@@ -1,14 +1,19 @@
-apiVersion: cert-manager.io/v1
-kind: ClusterIssuer
-metadata:
-  name: letsencrypt
-spec:
-  acme:
-    email: contact@andromed.fr
-    server: https://acme-v02.api.letsencrypt.org/directory
-    privateKeySecretRef:
-      name: letsencrypt-account-key
-    solvers:
-      - http01:
-          ingress:
-            ingressClassName: traefik
+# Compte Let's Encrypt pour tout le cluster.
+# Un ClusterIssuer, à la différence d'un Issuer, n'appartient pas à un Namespace :
+# l'annotation de l'Ingress (cert-manager.io/cluster-issuer: letsencrypt) peut le citer
+# depuis l'espace « eleve ». cert-manager prouve qu'on contrôle le nom de domaine
+# en répondant au défi HTTP-01 via Traefik, puis stocke le certificat dans le Secret relais-tls.
+apiVersion: cert-manager.io/v1 # API de cert-manager, installée à part (chart Jetstack, dépôt 05-jetstack-repo.yaml).
+kind: ClusterIssuer # Émetteur de certificats visible depuis tous les espaces de noms.
+metadata: # Identité de l'émetteur.
+  name: letsencrypt # Nom cité par l'annotation de l'Ingress. Pas de namespace : l'objet est global.
+spec: # Protocole et compte utilisés pour obtenir les certificats.
+  acme: # Protocole ACME, celui de Let's Encrypt.
+    email: contact@andromed.fr # Adresse du compte ACME. Let's Encrypt y envoie les avis d'expiration.
+    server: https://acme-v02.api.letsencrypt.org/directory # Annuaire de production. L'annuaire de test (staging) ne produit pas de certificats reconnus par les navigateurs.
+    privateKeySecretRef: # Où cert-manager range la clé du compte ACME, distincte de la clé du certificat du site.
+      name: letsencrypt-account-key # Secret créé automatiquement dans l'espace où tourne cert-manager.
+    solvers: # Moyens de prouver la possession d'un nom de domaine. Le premier qui convient est utilisé.
+      - http01: # Défi HTTP-01 : Let's Encrypt interroge http://<domaine>/.well-known/acme-challenge/<jeton>.
+          ingress: # cert-manager crée un Ingress temporaire pour servir ce jeton.
+            ingressClassName: traefik # Cet Ingress temporaire est lui aussi confié à Traefik, comme l'Ingress du site.

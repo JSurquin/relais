@@ -1,13 +1,17 @@
-apiVersion: fleet.cattle.io/v1alpha1
-kind: GitRepo
-metadata:
-  name: relais
-  namespace: fleet-default
-spec:
-  repo: https://github.com/JSurquin/relais
-  branch: main
-  targets:
-    - name: eleve-production
-      clusterSelector:
-        matchLabels:
-          management.cattle.io/cluster-display-name: eleve-production
+# Déploiement continu avec Fleet (Rancher).
+# Fleet surveille ce dépôt Git. À chaque commit sur la branche main,
+# il réapplique les manifests YAML sur le cluster dont le nom d'affichage est eleve-production.
+# Ce fichier vit dans le dépôt surveillé : Fleet l'applique aussi, et continue de se surveiller lui-même.
+apiVersion: fleet.cattle.io/v1alpha1 # API Fleet de Rancher. Version alpha : le schéma peut encore évoluer.
+kind: GitRepo # Source Git + clusters cibles. Fleet clone le dépôt et y applique les YAML.
+metadata: # Identité de la source.
+  name: relais # Nom de cet objet GitRepo dans Rancher.
+  namespace: fleet-default # Espace réservé à Fleet. Les GitRepo de tout le cluster y sont regroupés, pas dans « eleve ».
+spec: # Quoi cloner, et où l'appliquer.
+  repo: https://github.com/JSurquin/relais # URL clonée par Fleet. Le contenu de ce dossier en est une copie.
+  branch: main # Branche suivie. Un push dessus déclenche une nouvelle application.
+  targets: # Clusters destinataires. Chaque élément est une cible indépendante.
+    - name: eleve-production # Nom logique de la cible, affiché par Fleet. Ce n'est pas le nom du Namespace « eleve ».
+      clusterSelector: # Filtre sur les labels des clusters enregistrés dans Rancher.
+        matchLabels: # Tous ces labels doivent être présents.
+          management.cattle.io/cluster-display-name: eleve-production # Label posé par Rancher avec le nom affiché du cluster. Seul ce cluster reçoit les manifests.

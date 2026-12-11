@@ -1,25 +1,29 @@
-apiVersion: networking.k8s.io/v1
-kind: Ingress
-metadata:
-  name: relais
-  namespace: eleve
-  annotations:
-    cert-manager.io/cluster-issuer: letsencrypt
-    traefik.ingress.kubernetes.io/router.middlewares: eleve-redirect-https@kubernetescrd
-spec:
-  ingressClassName: traefik
-  tls:
-    - hosts:
-        - blog-kubernetes.andromed.cloud
-      secretName: relais-tls
-  rules:
-    - host: blog-kubernetes.andromed.cloud
-      http:
-        paths:
-          - path: /
-            pathType: Prefix
-            backend:
-              service:
-                name: web
-                port:
-                  number: 8080
+# Porte d'entrée HTTP du cluster.
+# L'Ingress décrit : pour le nom blog-kubernetes.andromed.cloud,
+# en HTTPS avec le certificat « relais-tls », envoyer tout chemin vers le Service web:8080.
+# Traefik, déjà installé sur le cluster, lit cet objet et configure ses routes.
+apiVersion: networking.k8s.io/v1 # API « networking » : Ingress et NetworkPolicy.
+kind: Ingress # Règle de routage HTTP, du nom de domaine vers un Service interne.
+metadata: # Nom, espace, et annotations lues par d'autres contrôleurs.
+  name: relais # Nom de la règle.
+  namespace: eleve # L'Ingress et le Service « web » doivent être dans le même espace pour que le nom court « web » fonctionne.
+  annotations: # Métadonnées libres. cert-manager et Traefik y lisent leurs consignes.
+    cert-manager.io/cluster-issuer: letsencrypt # Demande à cert-manager un certificat via le ClusterIssuer de 70-cluster-issuer.yaml.
+    traefik.ingress.kubernetes.io/router.middlewares: eleve-redirect-https@kubernetescrd # Applique le Middleware de 65-redirect.yaml : le HTTP est renvoyé vers le HTTPS. Le préfixe « eleve- » est l'espace de noms.
+spec: # Règles de routage.
+  ingressClassName: traefik # Seul le contrôleur Traefik doit prendre en charge cet Ingress.
+  tls: # Certificats HTTPS. Une entrée par Secret de certificat.
+    - hosts: # Noms couverts par ce certificat. Doivent correspondre au nom demandé à Let's Encrypt.
+        - blog-kubernetes.andromed.cloud # Nom public du site. Le DNS doit pointer vers le cluster.
+      secretName: relais-tls # Secret TLS que cert-manager remplira (clé + certificat). L'Ingress le consomme ensuite.
+  rules: # Routage par nom d'hôte, puis par chemin.
+    - host: blog-kubernetes.andromed.cloud # Cette règle ne s'applique qu'aux requêtes pour ce nom.
+      http: # Chemins HTTP. HTTPS est déjà décrit dans le bloc tls.
+        paths: # Liste des chemins. Ici, un seul : tout le site.
+          - path: / # Racine. Avec Prefix, /couvre aussi /article, /health, etc.
+            pathType: Prefix # Le chemin est un préfixe, pas une expression régulière ni une égalité exacte.
+            backend: # Destination dans le cluster.
+              service: # Service Kubernetes, pas une IP.
+                name: web # Service défini dans 50-web.yaml.
+                port: # Port du Service, pas celui du conteneur.
+                  number: 8080 # Numéro déclaré dans ports.port du Service « web ».

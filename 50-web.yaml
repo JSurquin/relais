@@ -1,48 +1,51 @@
-apiVersion: v1
-kind: Service
-metadata:
-  name: web
-  namespace: eleve
-spec:
-  selector:
-    app: relais-web
-  ports:
-    - name: http
-      port: 8080
-      targetPort: http
+# Frontal web : un Service et un Deployment de deux replicas.
+# Le navigateur ne parle qu'à ce conteneur. Lui-même appelle l'API
+# par le nom DNS du Service « api », jamais par l'adresse d'un Pod.
+apiVersion: v1 # API « core ».
+kind: Service # Nom stable « web » à l'intérieur du cluster. L'Ingress (60-ingress.yaml) envoie le trafic ici.
+metadata: # Identité du Service.
+  name: web # Nom cité par l'Ingress : backend.service.name.
+  namespace: eleve # Espace de noms de l'application.
+spec: # Sélection des Pods et port publié.
+  selector: # Labels des Pods membres.
+    app: relais-web # Doit égaler le label du template ci-dessous.
+  ports: # Le Service n'écoute qu'en HTTP interne. HTTPS est terminé par l'Ingress.
+    - name: http # Nom du port.
+      port: 8080 # Port du Service. L'Ingress pointe sur le numéro 8080.
+      targetPort: http # Port du conteneur, désigné par son nom.
 ---
-apiVersion: apps/v1
-kind: Deployment
-metadata:
-  name: relais-web
-  namespace: eleve
-spec:
-  replicas: 2
-  selector:
-    matchLabels:
-      app: relais-web
-  template:
-    metadata:
-      labels:
-        app: relais-web
-    spec:
-      containers:
-        - name: web
-          image: ghcr.io/jsurquin/relais-web:latest
-          imagePullPolicy: IfNotPresent
-          ports:
-            - name: http
-              containerPort: 8080
-          env:
-            - name: API_UPSTREAM
-              value: http://api:3000
-          readinessProbe:
-            httpGet:
-              path: /
-              port: http
-            periodSeconds: 5
-          livenessProbe:
-            httpGet:
-              path: /
-              port: http
-            periodSeconds: 10
+apiVersion: apps/v1 # API « apps ».
+kind: Deployment # Deux Pods interchangeables : pas d'état local à conserver.
+metadata: # Identité du Deployment.
+  name: relais-web # Nom du contrôleur.
+  namespace: eleve # Espace de noms de l'application.
+spec: # État souhaité.
+  replicas: 2 # Deux Pods derrière le Service « web ».
+  selector: # Pods gérés par ce Deployment.
+    matchLabels: # Correspondance exacte des labels.
+      app: relais-web # Doit être le même label que dans le template.
+  template: # Modèle de Pod.
+    metadata: # Métadonnées copiées sur chaque Pod.
+      labels: # Étiquettes du Pod.
+        app: relais-web # Relie le Pod au Deployment et au Service.
+    spec: # Contenu du Pod.
+      containers: # Un conteneur : le serveur du site.
+        - name: web # Nom du conteneur.
+          image: ghcr.io/jsurquin/relais-web:latest # Image du frontal sur GitHub Container Registry.
+          imagePullPolicy: IfNotPresent # Pas de retéléchargement si l'image est déjà sur le nœud.
+          ports: # Port d'écoute du serveur web dans le conteneur.
+            - name: http # Nom repris par targetPort du Service et par les sondes.
+              containerPort: 8080 # Port TCP du processus. Aligné avec port: 8080 du Service.
+          env: # Configuration du conteneur.
+            - name: API_UPSTREAM # Adresse de l'API, lue par le frontal pour proxyfier les appels.
+              value: http://api:3000 # « api » est le Service de 40-api.yaml, port 3000. Le DNS du cluster résout ce nom.
+          readinessProbe: # Le Pod ne reçoit du trafic que si cette page répond.
+            httpGet: # Requête HTTP vers le conteneur.
+              path: / # Page d'accueil du site.
+              port: http # Nom du port (8080).
+            periodSeconds: 5 # Vérification toutes les 5 secondes.
+          livenessProbe: # Si la page d'accueil ne répond plus, le conteneur est recréé.
+            httpGet: # Même requête que la readiness : pour ce serveur, vivre et être prêt se testent au même endroit.
+              path: / # Page d'accueil.
+              port: http # Port 8080.
+            periodSeconds: 10 # Une vérification toutes les 10 secondes. Moins fréquent que la readiness.

@@ -1,31 +1,35 @@
-# Pas de pilote de disque Azure sur ce RKE2. Le volume est un répertoire
-# du nœud vm-eleve-worker-1 : /var/lib/relais-db
-apiVersion: storage.k8s.io/v1
-kind: StorageClass
-metadata:
-  name: relais-local
-provisioner: kubernetes.io/no-provisioner
-volumeBindingMode: WaitForFirstConsumer
-reclaimPolicy: Retain
+# Disque de la base de données.
+# Ce RKE2 n'a pas de pilote de disque Azure : personne ne crée de volume tout seul.
+# On déclare donc à la main une StorageClass « locale » et un PersistentVolume
+# pointé vers le répertoire /var/lib/relais-db du nœud vm-eleve-worker-1.
+# Le répertoire doit déjà exister sur ce nœud avant d'appliquer ce fichier.
+apiVersion: storage.k8s.io/v1 # API « storage » : StorageClass, VolumeAttachment…
+kind: StorageClass # Profil de stockage. Les PersistentVolumeClaim s'y rattachent par son nom.
+metadata: # Identité de la classe.
+  name: relais-local # Nom cité par le StatefulSet (storageClassName) et par le PersistentVolume.
+provisioner: kubernetes.io/no-provisioner # Aucun composant ne crée le disque : on le fournit nous-mêmes.
+volumeBindingMode: WaitForFirstConsumer # Le volume n'est lié au claim qu'au moment où un Pod le réclame, pour choisir le bon nœud.
+reclaimPolicy: Retain # Si le claim est supprimé, le volume et les fichiers restent. Rien n'est effacé automatiquement.
 ---
-apiVersion: v1
-kind: PersistentVolume
-metadata:
-  name: relais-db-0
-spec:
-  capacity:
-    storage: 5Gi
-  accessModes:
-    - ReadWriteOnce
-  persistentVolumeReclaimPolicy: Retain
-  storageClassName: relais-local
-  local:
-    path: /var/lib/relais-db
-  nodeAffinity:
-    required:
-      nodeSelectorTerms:
-        - matchExpressions:
-            - key: kubernetes.io/hostname
-              operator: In
-              values:
-                - vm-eleve-worker-1
+# Séparateur YAML : le document suivant est un deuxième objet, appliqué avec le même fichier.
+apiVersion: v1 # API « core » : PersistentVolume en fait partie.
+kind: PersistentVolume # Volume réel du cluster. Ici, un dossier déjà présent sur un nœud.
+metadata: # Identité du volume.
+  name: relais-db-0 # Nom du volume. Le suffixe « -0 » rappelle le premier (et seul) replica du StatefulSet.
+spec: # Propriétés du disque offert aux Pods.
+  capacity: # Taille annoncée. Elle doit couvrir la demande du claim (5Gi dans 30-db.yaml).
+    storage: 5Gi # 5 gibioctets. Unité Kubernetes : Gi = 1024³ octets.
+  accessModes: # Comment le volume peut être monté.
+    - ReadWriteOnce # Un seul nœud à la fois peut le monter en lecture-écriture. Adapté à PostgreSQL.
+  persistentVolumeReclaimPolicy: Retain # Même politique que la StorageClass : conserver les données après suppression du claim.
+  storageClassName: relais-local # Doit porter exactement le nom de la StorageClass ci-dessus pour que le claim la trouve.
+  local: # Volume de type « local » : un chemin sur le disque d'un nœud, sans réseau.
+    path: /var/lib/relais-db # Chemin absolu sur vm-eleve-worker-1. PostgreSQL y écrira ses fichiers.
+  nodeAffinity: # Force Kubernetes à n'attacher ce volume qu'au nœud qui possède vraiment ce dossier.
+    required: # Contrainte obligatoire : si le nœud ne correspond pas, le Pod ne démarre pas.
+      nodeSelectorTerms: # Liste de conditions. Une seule suffit (OU logique entre les éléments).
+        - matchExpressions: # Expressions à satisfaire toutes ensemble (ET logique).
+            - key: kubernetes.io/hostname # Label posé automatiquement : le nom du nœud.
+              operator: In # L'opérateur « est dans la liste ».
+              values: # Liste des noms de nœuds acceptés.
+                - vm-eleve-worker-1 # Seul nœud où le répertoire /var/lib/relais-db est préparé.

@@ -1,9 +1,12 @@
-apiVersion: traefik.io/v1alpha1
-kind: Middleware
-metadata:
-  name: redirect-https
-  namespace: eleve
-spec:
-  redirectScheme:
-    scheme: https
-    permanent: true
+# Middleware Traefik : toute requête HTTP est redirigée vers HTTPS.
+# L'Ingress de 60-ingress.yaml l'accroche par l'annotation
+# traefik.ingress.kubernetes.io/router.middlewares.
+apiVersion: traefik.io/v1alpha1 # API des ressources personnalisées (CRD) fournies par Traefik.
+kind: Middleware # Objet Traefik : une transformation appliquée à une route (redirection, en-têtes, authentification…).
+metadata: # Nom et espace. Les deux composent la référence « eleve-redirect-https ».
+  name: redirect-https # Nom cité dans l'annotation de l'Ingress.
+  namespace: eleve # Espace de noms. Traefik construit la référence sous la forme <namespace>-<nom>@kubernetescrd.
+spec: # Transformation demandée.
+  redirectScheme: # Redirige vers un autre schéma d'URL (http ou https) en gardant hôte et chemin.
+    scheme: https # Schéma cible. Le navigateur refait la requête en https://….
+    permanent: true # Code HTTP 301 (redirection permanente). Le navigateur peut mémoriser la bascule vers HTTPS.

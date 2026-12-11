@@ -1,78 +1,82 @@
-apiVersion: v1
-kind: Service
-metadata:
-  name: db
-  namespace: eleve
-spec:
-  clusterIP: None
-  selector:
-    app: relais-db
-  ports:
-    - name: postgres
-      port: 5432
-      targetPort: postgres
+# PostgreSQL : un Service headless et un StatefulSet d'un seul replica.
+# « Headless » (clusterIP: None) veut dire que le Service ne répartit pas la charge :
+# il publie le nom DNS « db » directement vers le Pod. Un StatefulSet donne à ce Pod
+# un nom stable (relais-db-0) et un disque qui le suit, ce qu'une base de données exige.
+apiVersion: v1 # API « core » : Service en fait partie.
+kind: Service # Nom DNS stable à l'intérieur du cluster. Les autres Pods appellent « db », pas l'IP du Pod.
+metadata: # Nom et espace de noms du Service.
+  name: db # Nom DNS court. L'URL du Secret pointe dessus : postgres://…@db:5432/relais.
+  namespace: eleve # Même espace que le Secret et le StatefulSet. Un Service ne voit que les Pods de son Namespace.
+spec: # Comportement du Service.
+  clusterIP: None # Pas d'adresse virtuelle : Service headless. Le DNS renvoie l'IP du Pod.
+  selector: # Labels que doivent porter les Pods pour être membres de ce Service.
+    app: relais-db # Doit être identique au label du template du StatefulSet, plus bas.
+  ports: # Ports publiés par le Service.
+    - name: postgres # Nom du port. targetPort: postgres, plus bas dans le conteneur, désigne celui-ci.
+      port: 5432 # Port sur lequel les clients du cluster se connectent (le port standard de PostgreSQL).
+      targetPort: postgres # Port du conteneur, désigné par son nom (déclaré dans le conteneur, containerPort).
 ---
-apiVersion: apps/v1
-kind: StatefulSet
-metadata:
-  name: relais-db
-  namespace: eleve
-spec:
-  serviceName: db
-  replicas: 1
-  selector:
-    matchLabels:
-      app: relais-db
-  template:
-    metadata:
-      labels:
-        app: relais-db
-    spec:
-      securityContext:
-        fsGroup: 70
-      containers:
-        - name: postgres
-          image: ghcr.io/jsurquin/relais-db:latest
-          imagePullPolicy: IfNotPresent
-          ports:
-            - name: postgres
-              containerPort: 5432
-          env:
-            - name: POSTGRES_USER
-              valueFrom:
-                secretKeyRef:
-                  name: relais-db
-                  key: POSTGRES_USER
-            - name: POSTGRES_PASSWORD
-              valueFrom:
-                secretKeyRef:
-                  name: relais-db
-                  key: POSTGRES_PASSWORD
-            - name: POSTGRES_DB
-              valueFrom:
-                secretKeyRef:
-                  name: relais-db
-                  key: POSTGRES_DB
-          readinessProbe:
-            exec:
-              command:
-                - pg_isready
-                - -U
-                - relais
-                - -d
-                - relais
-            periodSeconds: 5
-            failureThreshold: 12
-          volumeMounts:
-            - name: data
-              mountPath: /var/lib/postgresql/data
-  volumeClaimTemplates:
-    - metadata:
-        name: data
-      spec:
-        accessModes:
-          - ReadWriteOnce
-        storageClassName: relais-local
-        resources:
-          requests:
-            storage: 5Gi
+apiVersion: apps/v1 # API « apps » : StatefulSet, Deployment, DaemonSet.
+kind: StatefulSet # Contrôleur pour les applications à état : nom de Pod stable, disque attaché, démarrage ordonné.
+metadata: # Identité du StatefulSet.
+  name: relais-db # Préfixe des Pods. L'unique replica s'appellera relais-db-0.
+  namespace: eleve # Espace de noms de l'application.
+spec: # État souhaité.
+  serviceName: db # Service headless associé. Le StatefulSet s'en sert pour le DNS des Pods (relais-db-0.db.eleve.svc).
+  replicas: 1 # Un seul Pod. PostgreSQL sur un volume local ne se partage pas entre plusieurs nœuds.
+  selector: # Quels Pods ce StatefulSet possède. Doit reprendre les labels du template.
+    matchLabels: # Égalité stricte sur ces labels.
+      app: relais-db # Même valeur que le selector du Service, sinon le Service ne trouve aucun Pod.
+  template: # Modèle du Pod. Le contrôleur crée les Pods à partir de ce bloc.
+    metadata: # Labels (et éventuellement annotations) posés sur chaque Pod créé.
+      labels: # Étiquettes de sélection.
+        app: relais-db # Relie le Pod au Service et au selector du StatefulSet.
+    spec: # Spécification du Pod : contexte de sécurité, conteneurs, volumes.
+      securityContext: # Réglages de sécurité appliqués à tous les conteneurs du Pod.
+        fsGroup: 70 # GID du groupe propriétaire des fichiers montés. 70 est le groupe « postgres » de l'image : il peut écrire sur le volume.
+      containers: # Liste des conteneurs. Ici, un seul : PostgreSQL.
+        - name: postgres # Nom du conteneur dans le Pod. Utile pour les logs : kubectl logs … -c postgres.
+          image: ghcr.io/jsurquin/relais-db:latest # Image du registre GitHub Container Registry. « latest » suit la dernière publication.
+          imagePullPolicy: IfNotPresent # Ne retélécharge l'image que si le nœud ne l'a pas déjà.
+          ports: # Ports ouverts par le conteneur. Documente le contrat ; le Service s'y branche.
+            - name: postgres # Nom repris par targetPort du Service.
+              containerPort: 5432 # Port d'écoute de PostgreSQL dans le conteneur.
+          env: # Variables d'environnement injectées au processus postgres.
+            - name: POSTGRES_USER # Lue par l'image officielle pour créer l'utilisateur au premier démarrage.
+              valueFrom: # La valeur n'est pas écrite ici : elle vient d'un autre objet.
+                secretKeyRef: # Lecture d'une clé d'un Secret.
+                  name: relais-db # Secret défini dans 10-db-secret.yaml.
+                  key: POSTGRES_USER # Clé lue dans ce Secret.
+            - name: POSTGRES_PASSWORD # Mot de passe du même utilisateur.
+              valueFrom: # Valeur externe, pas un littéral dans ce fichier.
+                secretKeyRef: # Même mécanisme que pour POSTGRES_USER.
+                  name: relais-db # Secret de la base.
+                  key: POSTGRES_PASSWORD # Clé du mot de passe.
+            - name: POSTGRES_DB # Nom de la base créée au premier démarrage, si le volume est vide.
+              valueFrom: # Valeur externe.
+                secretKeyRef: # Lecture du Secret.
+                  name: relais-db # Secret de la base.
+                  key: POSTGRES_DB # Clé du nom de base.
+          readinessProbe: # Test « prêt à recevoir du trafic ». Tant qu'il échoue, le Pod n'est pas dans le Service.
+            exec: # La sonde lance une commande dans le conteneur, au lieu d'un appel HTTP.
+              command: # Programme et arguments, comme en ligne de commande.
+                - pg_isready # Outil PostgreSQL : code de retour 0 seulement si le serveur accepte les connexions.
+                - -U # Option « utilisateur ».
+                - relais # Utilisateur testé. Doit correspondre à POSTGRES_USER.
+                - -d # Option « base ».
+                - relais # Base testée. Doit correspondre à POSTGRES_DB.
+            periodSeconds: 5 # La sonde est relancée toutes les 5 secondes.
+            failureThreshold: 12 # 12 échecs de suite avant de déclarer le Pod non prêt (environ 60 s de démarrage tolérées).
+          volumeMounts: # Où le volume apparaît dans le système de fichiers du conteneur.
+            - name: data # Doit porter le même nom que le volumeClaimTemplate ci-dessous.
+              mountPath: /var/lib/postgresql/data # Répertoire de données de PostgreSQL dans l'image. Son contenu survit au redémarrage du Pod.
+  volumeClaimTemplates: # Modèle de PersistentVolumeClaim, un par replica. Le claim s'appellera data-relais-db-0.
+    - metadata: # Nom du volume dans le Pod.
+        name: data # Repris par volumeMounts.name.
+      spec: # Demande de stockage adressée au cluster.
+        accessModes: # Mode d'accès exigé. Doit être compatible avec le PersistentVolume.
+          - ReadWriteOnce # Un seul nœud monte le volume en écriture, comme le PV de 20-pv.yaml.
+        storageClassName: relais-local # Classe déclarée dans 20-pv.yaml. Sans elle, le claim ne se lie pas au PV local.
+        resources: # Quantité demandée.
+          requests: # Minimum garanti. Le PV doit offrir au moins cette taille.
+            storage: 5Gi # Même taille que capacity.storage du PersistentVolume.

@@ -1,6 +1,9 @@
-apiVersion: catalog.cattle.io/v1
-kind: ClusterRepo
-metadata:
-  name: jetstack
-spec:
-  url: https://charts.jetstack.io
+# Dépôt Helm Jetstack, enregistré dans Rancher.
+# cert-manager (qui émet les certificats TLS) est distribué par Jetstack.
+# Cet objet dit à Rancher où télécharger les charts, sans encore installer l'application.
+apiVersion: catalog.cattle.io/v1 # API « catalog » de Rancher (cattle), pas une API Kubernetes standard.
+kind: ClusterRepo # Dépôt de charts visible par tout le cluster Rancher.
+metadata: # Identité de l'objet dans Rancher.
+  name: jetstack # Nom local du dépôt. On le retrouve ensuite dans l'interface Apps de Rancher.
+spec: # Contenu souhaité : d'où viennent les charts.
+  url: https://charts.jetstack.io # URL du dépôt Helm officiel de Jetstack (cert-manager, trust-manager…).

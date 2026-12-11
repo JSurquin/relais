@@ -1,4 +1,7 @@
-apiVersion: v1
-kind: Namespace
-metadata:
-  name: eleve
+# Espace de noms « eleve ».
+# Un Namespace regroupe les objets d'un même projet (Pods, Services, Secrets…)
+# et évite les collisions de noms avec le reste du cluster.
+apiVersion: v1 # API « core » de Kubernetes : Namespace, Pod, Service, Secret, ConfigMap.
+kind: Namespace # Type d'objet demandé au cluster.
+metadata: # Bloc d'identité de l'objet. Ici, seul le nom est nécessaire.
+  name: eleve # Nom de l'espace. Les fichiers suivants le citent dans metadata.namespace.
