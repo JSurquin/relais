@@ -1,6 +1,30 @@
 # Espace de noms « eleve ».
 # Un Namespace regroupe les objets d'un même projet (Pods, Services, Secrets…)
 # et évite les collisions de noms avec le reste du cluster.
+#
+# Pour le placer directement dans un projet Rancher à la création, ajouter
+# l'annotation field.cattle.io/projectId. Sa valeur est « <id-cluster>:<id-projet> » :
+#
+#   metadata:
+#     annotations:
+#       field.cattle.io/projectId: "c-m-xxxxxxxx:p-yyyyy"
+#
+# Récupérer les deux identifiants, avec un kubeconfig pointé sur le cluster
+# de management Rancher (souvent nommé « local ») :
+#
+#   # id du cluster (ex. c-m-xxxxxxxx, ou local)
+#   kubectl get clusters.management.cattle.io \
+#     -o custom-columns=ID:.metadata.name,NOM:.spec.displayName
+#
+#   # id du projet (ex. p-yyyyy) : les projets vivent dans le namespace
+#   # dont le nom est l'id du cluster
+#   kubectl get projects.management.cattle.io -n <id-cluster> \
+#     -o custom-columns=ID:.metadata.name,NOM:.spec.displayName
+#
+# Dans l'interface, l'URL du cluster contient l'id après /dashboard/c/<id-cluster>/.
+# L'API v3 renvoie déjà la chaîne complète à coller dans l'annotation (champ id) :
+#   GET /v3/clusters
+#   GET /v3/projects?clusterId=<id-cluster>
 apiVersion: v1 # API « core » de Kubernetes : Namespace, Pod, Service, Secret, ConfigMap.
 kind: Namespace # Type d'objet demandé au cluster.
 metadata: # Bloc d'identité de l'objet. Ici, seul le nom est nécessaire.
