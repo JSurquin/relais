@@ -1,0 +1,13 @@
+apiVersion: fleet.cattle.io/v1alpha1
+kind: GitRepo
+metadata:
+  name: relais
+  namespace: fleet-default
+spec:
+  repo: https://github.com/JSurquin/relais
+  branch: main
+  targets:
+    - name: eleve-production
+      clusterSelector:
+        matchLabels:
+          management.cattle.io/cluster-display-name: eleve-production

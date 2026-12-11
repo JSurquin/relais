@@ -1,0 +1,31 @@
+# Pas de pilote de disque Azure sur ce RKE2. Le volume est un répertoire
+# du nœud vm-eleve-worker-1 : /var/lib/relais-db
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: relais-local
+provisioner: kubernetes.io/no-provisioner
+volumeBindingMode: WaitForFirstConsumer
+reclaimPolicy: Retain
+---
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: relais-db-0
+spec:
+  capacity:
+    storage: 5Gi
+  accessModes:
+    - ReadWriteOnce
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: relais-local
+  local:
+    path: /var/lib/relais-db
+  nodeAffinity:
+    required:
+      nodeSelectorTerms:
+        - matchExpressions:
+            - key: kubernetes.io/hostname
+              operator: In
+              values:
+                - vm-eleve-worker-1
